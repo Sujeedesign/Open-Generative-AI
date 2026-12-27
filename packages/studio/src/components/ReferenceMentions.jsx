@@ -137,7 +137,7 @@ export const ReferenceMentionTextarea = forwardRef(function ReferenceMentionText
                 {part.text}
               </span>
             ) : (
-              <span key={i} className="text-transparent">
+              <span key={i} className="text-white">
                 {part.text}
               </span>
             ),
