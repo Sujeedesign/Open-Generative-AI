@@ -7,6 +7,7 @@ import { formatErrorMessage } from "../utils/formatError.js";
 import { appendReferenceUrls, remainingReferenceSlots } from "../utils/referenceUrls.js";
 import { scopedPersistKey, migrateLegacyPersistKey } from "../persistKey.js";
 import { withReferenceBinding } from "../referencePrompt.js";
+import { ReferenceMentionTextarea } from "./ReferenceMentions.jsx";
 import DrawModal from "./DrawModal.jsx";
 import ModelParameterControls from "./ModelParameterControls.jsx";
 import MobileGenerationActions, {
@@ -1717,10 +1718,16 @@ export default function ImageStudio({
             )}
 
             {/* Input prompt text area */}
-            <PromptTextarea
+            <ReferenceMentionTextarea
               ref={textareaRef}
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
+              onValueChange={setPrompt}
+              referenceItems={uploadedImageUrls.map((url, idx) => ({
+                url,
+                number: idx + 1,
+                label: referenceLabels[url] || "",
+              }))}
+              emptyLabel={copy.promptBar.referenceMentionEmpty}
               placeholder={placeholderText}
             />
           </div>
