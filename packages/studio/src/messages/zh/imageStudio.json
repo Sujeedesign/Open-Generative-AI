@@ -47,7 +47,9 @@
     "effectFallback": "效果",
     "drawButton": "绘制",
     "generating": "生成中...",
-    "generateButton": "生成"
+    "generateButton": "生成",
+    "referenceHint": "在提示词中引用它们：@image1、@image2…（@image1 会以“image 1”发送）。可在下方为每张参考图命名。",
+    "referenceLabelTitle": "重命名参考图 {n}"
   },
   "popovers": {
     "model": "模型",

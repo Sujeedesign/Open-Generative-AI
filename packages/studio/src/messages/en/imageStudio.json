@@ -47,7 +47,9 @@
     "effectFallback": "Effect",
     "drawButton": "Draw",
     "generating": "Generating...",
-    "generateButton": "Generate"
+    "generateButton": "Generate",
+    "referenceHint": "Cite them in the prompt: @image1, @image2… (@image1 is sent as \"image 1\"). Name each ref below to bind it.",
+    "referenceLabelTitle": "Rename reference image {n}"
   },
   "popovers": {
     "model": "Model",

@@ -6,6 +6,7 @@ import { generateImage, generateI2I, uploadFile } from "../muapi.js";
 import { formatErrorMessage } from "../utils/formatError.js";
 import { appendReferenceUrls, remainingReferenceSlots } from "../utils/referenceUrls.js";
 import { scopedPersistKey, migrateLegacyPersistKey } from "../persistKey.js";
+import { withReferenceBinding } from "../referencePrompt.js";
 import DrawModal from "./DrawModal.jsx";
 import ModelParameterControls from "./ModelParameterControls.jsx";
 import MobileGenerationActions, {
@@ -1008,6 +1009,7 @@ export default function ImageStudio({
   const [uploadedImageUrls, setUploadedImageUrls] = useState([]);
   const [swapImageUrl, setSwapImageUrl] = useState(null);
   const [uploadHistory, setUploadHistory] = useState([]); // persisted reference images history
+  const [referenceLabels, setReferenceLabels] = useState({}); // url -> custom label shown to the model
 
   // ── UI state ────────────────────────────────────────────────────────────
   const [dropdownOpen, setDropdownOpen] = useState(null); // 'model' | 'ar' | 'quality' | null
@@ -1084,6 +1086,7 @@ export default function ImageStudio({
         if (data.prompt) setPrompt(data.prompt);
         if (data.uploadedImageUrls) setUploadedImageUrls(data.uploadedImageUrls);
         if (data.uploadHistory) setUploadHistory(data.uploadHistory);
+        if (data.referenceLabels) setReferenceLabels(data.referenceLabels);
         if (data.batchSize) setBatchSize(data.batchSize);
         if (data.localHistory) setLocalHistory(data.localHistory);
       }
@@ -1108,6 +1111,7 @@ export default function ImageStudio({
           prompt,
           uploadedImageUrls,
           uploadHistory,
+          referenceLabels,
           batchSize,
           localHistory,
         };
@@ -1128,6 +1132,7 @@ export default function ImageStudio({
     prompt,
     uploadedImageUrls,
     uploadHistory,
+    referenceLabels,
     batchSize,
     localHistory,
   ]);
@@ -1265,6 +1270,7 @@ export default function ImageStudio({
   const applyUserSelectedVariant = useCallback((variant, mode, family) => {
     if (mode === "t2i") {
       setUploadedImageUrls([]);
+      setReferenceLabels({});
     } else {
       const maxImages = getMaxImagesForI2IModel(variant.model.id);
       setUploadedImageUrls((urls) => urls.slice(0, maxImages));
@@ -1308,6 +1314,7 @@ export default function ImageStudio({
 
   const handleUploadClear = useCallback(() => {
     setUploadedImageUrls([]);
+    setReferenceLabels({});
     const selection = selectionRef.current;
     const family = imageModelCatalog.familyById.get(selection.selectedFamilyId);
     const target = getFamilyVariant(
@@ -1393,6 +1400,14 @@ export default function ImageStudio({
     setGenerating(true);
     setGenerateError(null);
 
+    // References are numbered by upload order and can be cited in the prompt
+    // as @image1… (normalized to "image 1", which every edit model follows).
+    // Custom labels become an explicit binding line appended to the prompt.
+    const finalPrompt = withReferenceBinding(
+      prompt.trim(),
+      uploadedImageUrls.map((url) => referenceLabels[url] || ""),
+    );
+
     try {
       const results = await Promise.all(
         Array.from({ length: batchSize }).map(async () => {
@@ -1408,7 +1423,7 @@ export default function ImageStudio({
               aspect_ratio: selectedAr,
             };
             if (swapImageUrl) genParams.swap_url = swapImageUrl;
-            if (prompt.trim()) genParams.prompt = prompt.trim();
+            if (finalPrompt) genParams.prompt = finalPrompt;
             if (currentQualityField && selectedQuality) {
               genParams[currentQualityField] = selectedQuality;
             }
@@ -1425,7 +1440,7 @@ export default function ImageStudio({
                 modelParameterValues,
               ),
               ...referenceParams,
-              prompt: prompt.trim(),
+              prompt: finalPrompt,
               aspect_ratio: selectedAr,
             };
             if (currentQualityField && selectedQuality) {
@@ -1441,7 +1456,7 @@ export default function ImageStudio({
           const entry = {
             id: res.id || Math.random().toString(36).substring(7),
             url: res.url,
-            prompt: prompt.trim(),
+            prompt: finalPrompt,
             model: selectedModelId,
             aspect_ratio: selectedAr,
             timestamp: new Date().toISOString(),
@@ -1450,7 +1465,7 @@ export default function ImageStudio({
           onGenerationComplete?.({
             url: res.url,
             model: selectedModelId,
-            prompt: prompt.trim(),
+            prompt: finalPrompt,
             type: "image",
           });
         }
@@ -1631,19 +1646,38 @@ export default function ImageStudio({
             {/* Inline list of uploaded files */}
             <div className="flex items-center gap-2.5 flex-wrap">
               {uploadedImageUrls && uploadedImageUrls.length > 0 && uploadedImageUrls.map((url, idx) => (
-                <div key={url} className={PROMPT_MEDIA_PREVIEW_CLASS}>
-                  <img src={url} alt="" className="w-full h-full object-cover" />
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const next = uploadedImageUrls.filter((_, i) => i !== idx);
-                      setUploadedImageUrls(next);
-                      if (next.length === 0) handleUploadClear();
-                    }}
-                    className="absolute top-0.5 right-0.5 w-4 h-4 bg-black/60 hover:bg-black rounded-full flex items-center justify-center text-white/85 hover:text-white text-[8px] border border-white/5"
-                  >
-                    ×
-                  </button>
+                <div key={url} className="flex flex-col items-center gap-0.5">
+                  <div className={`${PROMPT_MEDIA_PREVIEW_CLASS} relative`}>
+                    <img src={url} alt="" className="w-full h-full object-cover" />
+                    <span className="absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-black/75 text-[8px] font-bold text-white flex items-center justify-center border border-white/15">
+                      {idx + 1}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const next = uploadedImageUrls.filter((_, i) => i !== idx);
+                        setUploadedImageUrls(next);
+                        setReferenceLabels((prev) => {
+                          const { [url]: _removed, ...rest } = prev;
+                          return rest;
+                        });
+                        if (next.length === 0) handleUploadClear();
+                      }}
+                      className="absolute top-0.5 right-0.5 w-4 h-4 bg-black/60 hover:bg-black rounded-full flex items-center justify-center text-white/85 hover:text-white text-[8px] border border-white/5"
+                    >
+                      ×
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    value={referenceLabels[url] || ""}
+                    onChange={(e) =>
+                      setReferenceLabels((prev) => ({ ...prev, [url]: e.target.value }))
+                    }
+                    placeholder={`image ${idx + 1}`}
+                    title={copy.promptBar.referenceLabelTitle.replace("{n}", String(idx + 1))}
+                    className="w-16 text-[9px] text-white/80 bg-black/40 border border-white/10 rounded px-1 py-0.5 text-center focus:outline-none focus:border-primary/60"
+                  />
                 </div>
               ))}
               
@@ -1674,6 +1708,13 @@ export default function ImageStudio({
                 />
               )}
             </div>
+
+            {/* Reference citation hint — only meaningful with several refs */}
+            {uploadedImageUrls.length > 1 && (
+              <p className="text-[10px] text-white/35 -mt-1.5 px-1">
+                {copy.promptBar.referenceHint}
+              </p>
+            )}
 
             {/* Input prompt text area */}
             <PromptTextarea
