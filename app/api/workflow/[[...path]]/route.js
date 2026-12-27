@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { remapOutputsInPayload } from '../../../../src/lib/outputArchive';
 
 const MUAPI_BASE = 'https://api.muapi.ai';
 
@@ -39,6 +40,10 @@ export async function GET(request, { params }) {
         const data = await response.json();
         if (path.includes('get-workflow-def')) {
             console.log(`[proxy GET] get-workflow-def response: is_owner=${data?.is_owner}, workflow_id=${data?.workflow_id}`);
+        }
+        // Archive generated outputs (workflow runs return files via /api-outputs).
+        if (path.includes('api-outputs')) {
+            await remapOutputsInPayload(data, { requestId: pathSegments[pathSegments.length - 2] || null });
         }
         return NextResponse.json(data, { status: response.status });
     } catch (error) {

@@ -37,6 +37,9 @@ RUN npm run build
 # Production runner
 FROM base AS runner
 ENV NODE_ENV=production
+# Persistent archive of generated outputs (rewritten Muapi URLs expire in 30 days)
+ENV AISTUDIO_ARCHIVE_DIR=/data/archive
+RUN mkdir -p /data/archive
 COPY --from=builder /app/.next ./.next
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/node_modules ./node_modules

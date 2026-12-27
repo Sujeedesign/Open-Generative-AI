@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { remapOutputsInPayload } from '../../../../../src/lib/outputArchive';
 
 const MUAPI_BASE = 'https://api.muapi.ai';
 
@@ -36,6 +37,12 @@ export async function GET(request, { params }) {
     try {
         const response = await fetch(targetUrl, { headers, method: 'GET' });
         const data = await response.json();
+        // Archive generated outputs on their way back to the browser. Muapi
+        // deletes result files after 30 days, so rewriting them to stable
+        // /api/archive/... URLs is what keeps BYOK history usable long-term.
+        if (path.endsWith('/result') || path.includes('/api-outputs')) {
+            await remapOutputsInPayload(data, { requestId: pathSegments[pathSegments.length - 2] || null });
+        }
         return NextResponse.json(data, { status: response.status });
     } catch (error) {
         return NextResponse.json({ error: error.message }, { status: 500 });
