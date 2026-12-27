@@ -92,6 +92,29 @@ test('remapOutputsInPayload rewrites outputs, url and output.url', async (t) => 
     assert.equal(entry.content_type, 'video/mp4');
 });
 
+test('api metadata URLs (request_url etc.) are left untouched', async (t) => {
+    await tempArchiveDir(t);
+    const server = await listen((req, res) => {
+        req.resume();
+        req.on('end', () => {
+            res.writeHead(200, { 'Content-Type': 'image/png' });
+            res.end('png');
+        });
+    });
+    t.after(() => server.close());
+
+    const payload = {
+        status: 'COMPLETED',
+        request_url: `https://api.muapi.ai/api/v1/predictions/abc123/result`,
+        outputs: [urlOf(server, '/out.png')],
+    };
+    const remapped = await remapOutputsInPayload(payload);
+    assert.match(payload.outputs[0], /^\/api\/archive\//);
+    assert.equal(payload.request_url, 'https://api.muapi.ai/api/v1/predictions/abc123/result', 'metadata URL untouched');
+    assert.ok(remapped.outputs.includes(urlOf(server, '/out.png')));
+    assert.ok(!remapped.outputs.some((u) => u.includes('/result')), 'no API endpoint archived');
+});
+
 test('an oversized file keeps the original URL and nothing is stored', async (t) => {
     await tempArchiveDir(t);
     process.env.AISTUDIO_ARCHIVE_MAX_BYTES = '4';

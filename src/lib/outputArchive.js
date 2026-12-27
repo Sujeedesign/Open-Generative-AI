@@ -182,10 +182,13 @@ export async function archiveUrl(sourceUrl, { requestContext } = {}) {
 
 // Rewrites every output URL found in a Muapi result payload to its archived
 // copy. Understands the shapes the studios consume: `outputs` arrays, `url`,
-// `output.url` and `images` arrays.
+// `output.url` and `images` arrays. API metadata links (request/webhook URLs
+// on api.muapi.ai) are deliberately left untouched — they are endpoints, not
+// downloadable media.
 export async function remapOutputsInPayload(payload, context = {}) {
     const remapped = { outputs: [], urls: {} };
     const seen = new Set();
+    let archivedCount = 0;
     const visit = async (value) => {
         if (Array.isArray(value)) {
             for (let i = 0; i < value.length; i += 1) {
@@ -195,6 +198,7 @@ export async function remapOutputsInPayload(payload, context = {}) {
                     remapped.outputs.push(item);
                     const entry = await archiveUrl(item, context);
                     if (entry) {
+                        archivedCount += 1;
                         value[i] = `/api/archive/${entry.id}`;
                         remapped.urls[item] = value[i];
                     }
@@ -205,11 +209,13 @@ export async function remapOutputsInPayload(payload, context = {}) {
         } else if (value && typeof value === 'object') {
             for (const key of Object.keys(value)) {
                 const item = value[key];
+                if (/request|webhook|callback|api_url/i.test(key)) continue;
                 if (isArchivableUrl(item) && !seen.has(item)) {
                     seen.add(item);
                     remapped.outputs.push(item);
                     const entry = await archiveUrl(item, context);
                     if (entry) {
+                        archivedCount += 1;
                         value[key] = `/api/archive/${entry.id}`;
                         remapped.urls[item] = value[key];
                     }
@@ -222,8 +228,8 @@ export async function remapOutputsInPayload(payload, context = {}) {
         }
     };
     await visit(payload);
-    if (remapped.outputs.length) {
-        console.log(`[archive] ${context.requestId || 'request'}: ${remapped.outputs.length} output(s) archived`);
+    if (archivedCount) {
+        console.log(`[archive] ${context.requestId || 'request'}: ${archivedCount} output(s) archived`);
     }
     return remapped;
 }
